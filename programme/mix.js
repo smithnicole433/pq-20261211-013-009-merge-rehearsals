@@ -64,5 +64,6 @@ export function details(id, draft, latest) {
   check(scene, 'missing_scene', '找不到此展项', 404);
   const plan = draft?.plan ?? programme(id);
   return {id, label: scene.label, subtitle: scene.subtitle, sources: catalog(scene),
-    revision: draft?.revision ?? 0, plan, rehearsal: draft?.rehearsal ?? null, latest};
+    revision: draft?.revision ?? 0, plan, rehearsal: draft?.rehearsal ?? null,
+    provenance: draft?.provenance ?? null, latest};
 }

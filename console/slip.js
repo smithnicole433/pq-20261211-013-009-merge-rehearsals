@@ -12,6 +12,22 @@ function row(track, timebase) {
     paragraph('音量 ' + track.level + '% · ' + direction(track.pan) + ' · 声纹 v' + track.generation, {class: 'desc'}));
 }
 
+function lineage(record) {
+  const lines = [paragraph('实际试听版本 ' + (record.heardFingerprint ?? record.plan.fingerprint).slice(0, 16) +
+    '…', {class: 'desc', 'data-heard-version': true})];
+  const provenance = record.provenance;
+  if (!provenance) {
+    lines.push(paragraph('本展次由工作版直接调音，未经提案合成。', {class: 'desc'}));
+    return lines;
+  }
+  lines.push(paragraph('合成基线工作版 ' + provenance.baseRevision + ' · 采用提案 ' +
+    provenance.proposalIds.join('、'), {'data-lineage': true}));
+  lines.push(node('ul', {class: 'history'}, ...provenance.sources.map(source => node('li', {},
+    (source.role === 'signal' ? '提示音' : '背景声') + ' 取自 ' + (source.proposalId ?? '基线') +
+    (source.author ? '（' + source.author + '）' : '') + ' · ' + source.id))));
+  return lines;
+}
+
 export function slip(record, view, watch) {
   const plan = block({class: 'card', hidden: true});
   const toggle = action('展开签发回执', () => {
@@ -21,6 +37,7 @@ export function slip(record, view, watch) {
   }, {'aria-expanded': 'false', class: 'alt', 'data-slip': true});
   const link = node('a', {href: '/api/exhibitions/' + record.key + '.txt', download: record.key + '.txt'}, '下载回执');
   plan.append(h3('签发时的声轨'), mixSummary(record.plan),
+    ...lineage(record),
     node('ul', {class: 'history'}, ...record.plan.tracks.map(track => row(track, record.plan.sampleRate))),
     paragraph('完整试听 · ' + duration(record.rehearsal.frames, record.plan.sampleRate)),
     block({class: 'controls'}, link));

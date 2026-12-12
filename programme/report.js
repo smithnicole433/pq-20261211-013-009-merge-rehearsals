@@ -23,6 +23,23 @@ function describe(track, rate) {
   ];
 }
 
+function lineage(entry) {
+  const lines = ['实际试听版本 ' + entry.heardFingerprint];
+  const provenance = entry.provenance;
+  if (!provenance) {
+    lines.push('本展次由工作版直接调音，未经提案合成');
+    return lines;
+  }
+  lines.push('合成基线工作版 ' + provenance.baseRevision + ' · ' + provenance.baseFingerprint);
+  lines.push('采用提案 ' + provenance.proposalIds.join('、'));
+  for (const source of provenance.sources) {
+    const voice = source.role === 'signal' ? '提示音' : '背景声';
+    lines.push('  ' + voice + ' 取自 ' + (source.proposalId ?? '基线') +
+      (source.author ? '（' + source.author + '）' : '') + ' · 声纹 ' + source.id);
+  }
+  return lines;
+}
+
 export function dispatchSlip(entry) {
   const {plan, rehearsal} = entry;
   return [
@@ -35,6 +52,7 @@ export function dispatchSlip(entry) {
     '计划峰值 ' + pairs(plan.signal.peaks),
     '试听峰值 ' + pairs(rehearsal.peaks),
     '计划摘要 ' + plan.fingerprint,
+    ...lineage(entry),
     '',
     ...plan.tracks.flatMap(track => describe(track, plan.sampleRate)),
     '',

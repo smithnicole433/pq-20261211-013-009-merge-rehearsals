@@ -58,6 +58,10 @@ function readApi(request, response, path, desk) {
   if (path === '/api/scenes') return json(response, 200, desk.list());
   const work = path.match(/^\/api\/desk\/([a-z]+)(\/past)?$/u);
   if (work) return json(response, 200, work[2] ? desk.history(work[1]) : desk.desk(work[1]));
+  const proposals = path.match(/^\/api\/proposals\/([a-z]+)$/u);
+  if (proposals) return json(response, 200, desk.proposals(proposals[1]));
+  const review = path.match(/^\/api\/proposals\/([a-z]+)\/review$/u);
+  if (review) return json(response, 200, desk.review(review[1]));
   const shown = path.match(/^\/api\/exhibitions\/([a-z]+-\d+)(\.txt)?$/u);
   if (shown) {
     const entry = desk.show(shown[1]);
@@ -102,7 +106,7 @@ export function webDesk(desk, directory) {
     try {
       const path = new URL(request.url, 'http://localhost').pathname;
       if (request.method === 'POST') {
-        const action = path.match(/^\/api\/desk\/([a-z]+)\/(save|hear|issue)$/u);
+        const action = path.match(/^\/api\/desk\/([a-z]+)\/(save|hear|issue|propose|proposalHear|adopt)$/u);
         check(action, 'missing', '没有这个办理入口', 404);
         const result = desk.perform(action[1], action[2], request.headers['x-operation'], await object(request));
         return json(response, result.reused ? 200 : 201, result);

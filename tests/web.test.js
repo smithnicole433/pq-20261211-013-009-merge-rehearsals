@@ -155,6 +155,72 @@ test('real built assets separate the console, renderer and release view', async 
   assert.deepEqual(parsed, manifest);
 });
 
+test('proposal review exposes conflicts and candidates, and adoption opens a fresh working revision', async t => {
+  const {get, send} = await receiving(t, 'unused');
+  const work = await get('/api/desk/arch').then(reply => reply.json());
+  const left = work.plan.tracks.map(track => track.role === 'signal'
+    ? {id: track.id, level: track.level, pan: -60, delay: track.delay}
+    : {id: track.id, level: track.level, pan: track.pan, delay: track.delay});
+  const louder = work.plan.tracks.map(track => track.role === 'texture'
+    ? {id: track.id, level: 72, pan: track.pan, delay: track.delay}
+    : {id: track.id, level: track.level, pan: track.pan, delay: track.delay});
+  const clash = work.plan.tracks.map(track => track.role === 'signal'
+    ? {id: track.id, level: 90, pan: track.pan, delay: track.delay}
+    : {id: track.id, level: track.level, pan: track.pan, delay: track.delay});
+  const first = await send('arch', 'propose', {revision: 0, author: '甲', tracks: left}, 'web-propose-01');
+  assert.equal(first.status, 201);
+  assert.equal(first.result.proposal.id, 'p1');
+  await send('arch', 'propose', {revision: 0, author: '乙', tracks: louder}, 'web-propose-02');
+  await send('arch', 'propose', {revision: 0, author: '丙', tracks: clash}, 'web-propose-03');
+  const review = await get('/api/proposals/arch/review').then(reply => reply.json());
+  assert.equal(review.revision, 0);
+  assert.equal(review.groups.length, 1);
+  assert.equal(review.groups[0].actionable, true);
+  assert.deepEqual(review.groups[0].review.conflicts, ['signal']);
+  assert.equal(review.groups[0].review.candidates.length, 2);
+  assert.ok(review.groups[0].review.candidates.every(candidate => candidate.plan.tracks.length === 2));
+  const proposals = await get('/api/proposals/arch').then(reply => reply.json());
+  assert.deepEqual(proposals.map(item => item.id), ['p1', 'p2', 'p3']);
+  assert.ok(proposals.every(item => item.plan && item.rehearsal === null));
+  // 各提案试听独立保留
+  const heard = await send('arch', 'proposalHear', {
+    revision: 0, proposalId: 1, fingerprint: proposals[0].fingerprint, full: true,
+    digests: proposals[0].plan.tracks.map(track => track.digest),
+    frames: proposals[0].plan.frames, peaks: proposals[0].plan.signal.peaks,
+  }, 'web-phear-0001');
+  assert.equal(heard.status, 201);
+  assert.equal((await get('/api/proposals/arch').then(r => r.json()))[0].rehearsal.full, true);
+  // 采用一个候选，旧组随即不可办理
+  const target = review.groups[0].review.candidates[0];
+  const adopted = await send('arch', 'adopt', {revision: 0, fingerprint: target.fingerprint}, 'web-adopt-001');
+  assert.equal(adopted.status, 201);
+  assert.equal(adopted.result.revision, 1);
+  assert.deepEqual(adopted.result.provenance.proposalIds, target.includedProposalIds);
+  const after = await get('/api/proposals/arch/review').then(reply => reply.json());
+  assert.equal(after.groups[0].actionable, false);
+  // 迟到的旧窗口不能改变审阅中的方案，也不能再采用旧候选
+  const late = await send('arch', 'propose', {revision: 0, author: '迟到', tracks: left}, 'web-propose-late');
+  assert.equal(late.status, 409);
+  assert.equal(late.result.code, 'stale_draft');
+  const staleAdopt = await send('arch', 'adopt', {revision: 0, fingerprint: target.fingerprint}, 'web-adopt-late');
+  assert.equal(staleAdopt.status, 409);
+  const unknown = await send('arch', 'adopt', {revision: 1, fingerprint: target.fingerprint}, 'web-adopt-gone');
+  assert.equal(unknown.result.code, 'no_proposals');
+  // 操作编号幂等
+  const replay = await send('arch', 'adopt', {revision: 0, fingerprint: target.fingerprint}, 'web-adopt-001');
+  assert.equal(replay.status, 200);
+  assert.equal(replay.result.reused, true);
+});
+
+test('the split build keeps the proposal console in its own lazy chunk under the wire budget', async t => {
+  const target = await scratch(t);
+  const manifest = await bundle(target);
+  const chunk = manifest.split.find(entry => entry.sources.includes('console/proposals.js'));
+  assert.ok(chunk.url.startsWith('chunks/'));
+  assert.ok(chunk.bytes <= 14000, '提案块实传 ' + chunk.bytes + ' 字节，超出 14000 预算');
+  assert.ok(!manifest.single[0].url.includes('chunks'));
+});
+
 test('trace reports segment boundaries and stable layout independently', () => {
   const rows = [
     {started: 2, phase: 'entry', wire: 0, path: '/main.js', category: 'script', status: 200},

@@ -21,11 +21,20 @@ export function release(scene, work, input, sequence, at) {
   check(plan.signal.safe, 'too_loud', '展厅输出超出安全线，请调整后重听', 409);
   check(rehearsal?.fingerprint === plan.fingerprint, 'needs_audition', '请先试听并确认当前展次', 409);
   const name = plain(input.name, 64, '展次名称');
-  return {key: scene + '-' + sequence, scene, revision, name, at, plan, rehearsal};
+  return {
+    key: scene + '-' + sequence, scene, revision, name, at, plan, rehearsal,
+    // 记录该展次由哪些提案合成，以及签发时实际完整试听的是哪一版计划。
+    provenance: work.provenance ?? null,
+    heardFingerprint: rehearsal.fingerprint,
+  };
 }
 
 export function outline(record) {
   if (!record) return null;
   const {key, scene, revision, name, at, plan} = record;
-  return {key, scene, revision, name, at, peaks: plan.signal.peaks, seconds: plan.frames / plan.sampleRate};
+  return {
+    key, scene, revision, name, at, peaks: plan.signal.peaks, seconds: plan.frames / plan.sampleRate,
+    fingerprint: plan.fingerprint,
+    proposalIds: record.provenance?.proposalIds ?? [],
+  };
 }
